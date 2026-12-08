@@ -9,9 +9,8 @@ export async function buildBrief(jobId: string): Promise<CampaignBrief> {
   const brandData = (job.brandData as any) || (await getBrandData(jobId));
   if (!brandData) throw new Error("Brand data not collected");
 
-  const url = new URL(job.businessUrl);
-  const domain = url.hostname.replace(/^www\./, "");
-  const name = domain.split(".")[0].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const domain = job.businessUrl ? new URL(job.businessUrl).hostname.replace(/^www\./, "") : "";
+  const name = domain ? domain.split(".")[0].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : job.primaryService;
 
   const brief: CampaignBrief = {
     business: { name, url: job.businessUrl, description: brandData.serviceDescriptions?.[0] || `${job.primaryService} in ${job.targetLocation}` },

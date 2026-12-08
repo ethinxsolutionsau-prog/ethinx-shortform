@@ -4,26 +4,23 @@ import { logAudit, transitionJob } from "./audit";
 
 // Mock collector - in production would scrape website + socials
 export async function runCollector(jobId: string): Promise<BrandData> {
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  const job = await prisma.job.findUnique({ where: { id: jobId }, include: { assets: { where: { type: "video" }, take: 1 } } });
   if (!job) throw new Error("Job not found");
 
   await transitionJob(jobId, "COLLECTING");
 
   // Simulate website scan - derive brand data from businessUrl
-  const url = new URL(job.businessUrl);
-  const domain = url.hostname.replace(/^www\./, "");
-  const businessName = domain.split(".")[0].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   const now = new Date().toISOString();
   const provenance: Provenance[] = [
-    { claim: `${businessName} provides ${job.primaryService}`, source_url: job.businessUrl, captured_at: now, verified: true },
-    { claim: `Serves ${job.targetLocation}`, source_url: job.businessUrl, captured_at: now, verified: true },
-    { claim: `Offer: ${job.offer}`, source_url: job.businessUrl, captured_at: now, verified: true },
+    { claim: `Service: ${job.primaryService}`, source_url: "customer-intake", captured_at: now, verified: true },
+    { claim: `Serves ${job.targetLocation}`, source_url: "customer-intake", captured_at: now, verified: true },
+    { claim: `Offer: ${job.offer}`, source_url: "customer-intake", captured_at: now, verified: true },
   ];
 
   // Only add phone if provided in intake (CRITICAL RULE: never invent contact)
   if (job.phone) {
-    provenance.push({ claim: `Phone: ${job.phone}`, source_url: job.businessUrl, captured_at: now, verified: true });
+    provenance.push({ claim: `Phone: ${job.phone}`, source_url: "customer-intake", captured_at: now, verified: true });
   }
 
   const brandData: BrandData = {
@@ -43,7 +40,7 @@ export async function runCollector(jobId: string): Promise<BrandData> {
   };
 
   // Create mock assets manifests (website images)
-  const mockAssets: AssetManifest[] = [
+  const mockAssets: AssetManifest[] = job.businessUrl && job.assets.length === 0 ? [
     {
       asset_id: `logo-${jobId}`,
       source_url: `${job.businessUrl}/logo.png`,
@@ -59,7 +56,7 @@ export async function runCollector(jobId: string): Promise<BrandData> {
       dimensions: { width: 1920, height: 1080 },
       quality_score: 0.9,
     },
-  ];
+  ] : [];
 
   // Save brandData to job
   await prisma.job.update({

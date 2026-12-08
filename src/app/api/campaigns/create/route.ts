@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const job = await prisma.job.create({
       data: {
-        businessUrl: data.business_url,
+        businessUrl: data.business_url ?? "",
         campaignGoal: data.campaign_goal,
         targetLocation: data.target_location,
         targetCustomer: data.target_customer,

@@ -12,6 +12,8 @@ export default function NewCampaign() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [assets, setAssets] = useState<AssetPreview[]>([]);
+  const [usingDemo, setUsingDemo] = useState(false);
+  const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const [packInfo] = useState(() => {
@@ -40,8 +42,12 @@ export default function NewCampaign() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
     setError("");
+    if (!usingDemo && !assets.some(({ file }) => /\.(mp4|mov)$/i.test(file.name))) {
+      setError("Upload an MP4 or MOV of your business before continuing.");
+      return;
+    }
+    setLoading(true);
     const fd = new FormData(e.currentTarget);
     const params = new URLSearchParams(window.location.search);
     const pack = params.get("pack") === "single" ? "single" : "four";
@@ -61,41 +67,49 @@ export default function NewCampaign() {
     };
     Object.keys(payload).forEach((k) => payload[k] === "" && delete payload[k]);
 
-    const res = await fetch("/api/campaigns/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error + " " + JSON.stringify(json.details || ""));
+    try {
+      let jobId = draftJobId;
+      if (!jobId) {
+        const response = await fetch("/api/campaigns/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not create the campaign.");
+        jobId = result.jobId as string;
+        setDraftJobId(jobId);
+      }
+
+      if (assets.length > 0) {
+        const upload = new FormData();
+        assets.forEach(({ file }) => upload.append("file", file));
+        const response = await fetch(`/api/jobs/${jobId}/assets`, { method: "POST", body: upload });
+        if (!response.ok) throw new Error("Upload failed. Your campaign was saved. Submit again to retry the upload.");
+        const result = await response.json();
+        if (result.assets?.length !== assets.length) {
+          throw new Error("The server did not confirm all files. Submit again to retry the upload.");
+        }
+      }
+      router.push(`/jobs/${jobId}`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not submit the campaign.");
       setLoading(false);
-      return;
     }
-    const jobId = json.jobId as string;
-
-    // upload assets if any (up to 6)
-    if (assets.length > 0) {
-      const upFd = new FormData();
-      assets.forEach((a) => upFd.append("file", a.file));
-      await fetch(`/api/jobs/${jobId}/assets`, { method: "POST", body: upFd }).catch(() => {});
-    }
-
-    router.push(`/jobs/${jobId}`);
   }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="bg-white rounded-2xl border border-zinc-200 p-6 sm:p-8">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight">New Campaign</h1>
-        <p className="text-sm text-zinc-600 mt-1">Add your business. Upload photos or video if you have them. We handle the rest.</p>
+        <p className="text-sm text-zinc-600 mt-1">Upload a two-to-three-minute phone video of your business.</p>
 
         <form onSubmit={onSubmit} className="mt-6 space-y-5">
           {/* Business URL */}
           <div>
-            <label className="text-sm font-medium">Business URL *</label>
-            <input name="business_url" required placeholder="https://adelaidedrivewaycleaning.com.au" defaultValue="https://adelaidedrivewaycleaning.com.au" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
-            <p className="text-xs text-zinc-500 mt-1">We copy what’s on your site. No guessing.</p>
+            <label className="text-sm font-medium">Business website (optional)</label>
+            <input name="business_url" type="url" placeholder="https://yourbusiness.com.au" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
+            <p className="text-xs text-zinc-500 mt-1">Use your business website to identify the campaign.</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -160,6 +174,7 @@ export default function NewCampaign() {
                     loaded.push({ file, url: URL.createObjectURL(file), quality: 0.92 });
                   } catch {}
                 }
+                setUsingDemo(loaded.length > 0);
                 setAssets((prev) => [...prev, ...loaded].slice(0, 6));
               }}
               className="inline-flex bg-white text-black px-4 py-2 rounded-xl text-sm font-semibold hover:bg-zinc-100 shrink-0"
@@ -221,7 +236,7 @@ export default function NewCampaign() {
           </div>
 
           <label className="flex items-start gap-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl p-3">
-            <input type="checkbox" name="asset_permission_confirmed" className="mt-0.5" />
+            <input type="checkbox" name="asset_permission_confirmed" required={!usingDemo} className="mt-0.5" />
             <span>I confirm I can use these photos/video. If not checked, we keep them private until you approve.</span>
           </label>
 

@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import { execSync } from "child_process";
 import crypto from "crypto";
+import { cutPhoneFootage } from "./phoneFootage";
 
 const RENDER_ROOT = path.join(process.cwd(), "renders");
 const FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
@@ -304,6 +305,9 @@ async function renderSingle(opts: RenderOpts): Promise<void> {
   const W = template.width;
   const H = template.height;
 
+  const phoneAsset = assets.find((asset) =>
+    asset.type === "video" && asset.usage === "approved" && asset.localPath,
+  );
   // Try to find real image asset from /uploads
   const primaryAsset = selectAssetForScene(assets, scenes[0]?.visual_intent || "");
   let hasRealAsset = false;
@@ -334,6 +338,18 @@ async function renderSingle(opts: RenderOpts): Promise<void> {
         }
       }
     }
+  }
+
+  if (phoneAsset) {
+    assetPath = `${outPath}.source.mp4`;
+    const variation = ["PROBLEM", "PROOF", "OFFER", "DIRECT"].indexOf(opts.angle);
+    try {
+      cutPhoneFootage(phoneAsset.localPath, assetPath, variation);
+    } catch (error) {
+      fs.rmSync(assetPath, { force: true });
+      throw error;
+    }
+    hasRealAsset = true;
   }
 
   // If no real asset, generate/use a high-detail default image from /tmp/assets to ensure 5-15MB
@@ -390,6 +406,7 @@ async function renderSingle(opts: RenderOpts): Promise<void> {
   try {
     execSync(cmd, { stdio: "pipe", timeout: 120000 });
     const stat = fs.statSync(outPath);
+    if (phoneAsset && stat.size > 0 && stat.size < 15 * 1024 * 1024) return;
     if (stat.size >= 5 * 1024 * 1024 && stat.size < 15 * 1024 * 1024) return;
     if (stat.size > 0 && stat.size < 5 * 1024 * 1024) {
       console.warn(`Render ${opts.angle} size ${(stat.size/1024/1024).toFixed(2)}MB below 5MB, re-encoding with noise and higher bitrate`);
@@ -397,6 +414,10 @@ async function renderSingle(opts: RenderOpts): Promise<void> {
     }
     if (stat.size === 0) throw new Error("empty");
   } catch (e: any) {
+    if (phoneAsset) {
+      fs.rmSync(outPath, { force: true });
+      throw e;
+    }
     console.warn(`High bitrate render failed for ${opts.angle}: ${e.message?.slice(0, 400)}, trying fallback`);
     const baseVideo = ensureBaseVideo();
     const fallbackVf = `noise=alls=18:allf=t+u,${vfText}`;
@@ -411,6 +432,8 @@ async function renderSingle(opts: RenderOpts): Promise<void> {
       const simple = `ffmpeg -y -loop 1 -i "${assetPath}" -i "${voiceoverPath}" -t 15 -vf "noise=alls=18:allf=t+u,${vfText}" -c:v libx264 -preset ultrafast -b:v 8000k -maxrate 8000k -bufsize 16000k -c:a aac -b:a 192k -shortest "${outPath}" -loglevel error`;
       execSync(simple, { stdio: "pipe", timeout: 120000 });
     }
+  } finally {
+    if (phoneAsset) fs.rmSync(assetPath, { force: true });
   }
 
   const stat = fs.statSync(outPath);

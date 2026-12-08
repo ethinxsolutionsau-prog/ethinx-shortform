@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const IntakeSchema = z.object({
-  business_url: z.string().url(),
+  business_url: z.string().url().optional(),
   campaign_goal: z.enum(["quote_requests", "bookings", "calls", "leads"]).default("quote_requests"),
   target_location: z.string().min(2),
   target_customer: z.string().min(2),

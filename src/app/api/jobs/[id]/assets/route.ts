@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import path from "path";
 import fs from "fs";
+import { createHash } from "node:crypto";
 import { logAudit } from "@/lib/services/audit";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const job = await prisma.job.findUnique({ where: { id: params.id }, select: { assetPermissionConfirmed: true } });
+    if (!job) return NextResponse.json({ error: "Job not found" }, { status: 404 });
     const form = await req.formData();
     const files: File[] = [];
     for (const val of form.values()) {
@@ -20,20 +23,29 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const saved: any[] = [];
     for (const file of files) {
       const buf = Buffer.from(await file.arrayBuffer());
-      const dest = path.join(uploadRoot, file.name);
+      const extension = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
+      const digest = createHash("sha256").update(buf).digest("hex");
+      const filename = digest + extension;
+      const dest = path.join(uploadRoot, filename);
       fs.writeFileSync(dest, buf);
-      const assetId = `manual-${Date.now()}-${file.name}`;
-      const asset = await prisma.asset.create({
-        data: {
+      const assetId = `manual-${params.id}-${filename}`;
+      const sourceUrl = `/uploads/${params.id}/${filename}`;
+      const type = file.type.startsWith("video") || [".mp4", ".mov", ".webm"].includes(extension) ? "video" : "image";
+      const usage = job.assetPermissionConfirmed ? "approved" : "private_mockup_only";
+      const asset = await prisma.asset.upsert({
+        where: { id: assetId },
+        update: {},
+        create: {
+          id: assetId,
           jobId: params.id,
           assetId,
-          sourceUrl: `/uploads/${params.id}/${file.name}`,
-          type: file.type.startsWith("video") ? "video" : "image",
-          usage: "approved",
+          sourceUrl,
+          type,
+          usage,
           qualityScore: 0.95,
           confidenceScore: 0.95,
           localPath: dest,
-          manifest: { asset_id: assetId, source_url: `/uploads/${params.id}/${file.name}`, type: file.type, usage: "approved" } as any,
+          manifest: { asset_id: assetId, source_url: sourceUrl, type, usage },
           provenance: { claim: `Manual upload ${file.name}`, source_url: "manual", captured_at: new Date().toISOString(), verified: true } as any,
         },
       });
