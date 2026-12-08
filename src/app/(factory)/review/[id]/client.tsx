@@ -23,7 +23,7 @@ export default function ReviewClient({ job }: { job: any }) {
     setBusy(false);
     if (res.ok) {
       // trigger download
-      window.location.href = `/api/delivery/${job.id}`;
+      window.location.href = j.downloadUrl;
     }
   }
 
@@ -32,7 +32,7 @@ export default function ReviewClient({ job }: { job: any }) {
   // QA from runQA is stored as overall, but per-video checks are in job.qaResults[0].checks
   // For display, use latestQa.checks if exists
   const canApprove = job.state === "HUMAN_REVIEW";
-  const canDeliver = job.state === "APPROVED" && job.releaseEligible;
+  const canDeliver = ["APPROVED", "DELIVERED"].includes(job.state) && job.releaseEligible;
   const blockReason = !canDeliver
     ? job.state === "ESCALATED"
       ? "Escalated — repair limit hit. Fix and re-render."
@@ -180,12 +180,7 @@ export default function ReviewClient({ job }: { job: any }) {
           <div className="mt-3 bg-green-50 border border-green-200 rounded-xl p-3">
             <div className="text-sm font-semibold text-green-800">Ready to download</div>
             <p className="text-xs text-green-700 mt-1">4 videos + thumbnails + captions + report</p>
-            <a href={`/api/delivery/${job.id}`} className="mt-2 inline-flex bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-green-700">
-              Download ZIP
-            </a>
-            <a href={`/api/delivery/${job.id}`} target="_blank" className="ml-2 inline-flex bg-white border border-green-200 px-4 py-2 rounded-xl text-sm font-medium">
-              View report
-            </a>
+            <button onClick={deliver} disabled={busy} className="mt-2 text-sm underline">Download ZIP</button>
           </div>
         )}
         {job.state === "ESCALATED" && <div className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">Escalated — fix the issue and re-render. Then approve.</div>}
@@ -202,9 +197,7 @@ export default function ReviewClient({ job }: { job: any }) {
                 </div>
               ))}
             </div>
-            <a href={`/api/delivery/${job.id}`} className="mt-2 inline-flex text-xs text-zinc-600 underline">
-              Open ZIP to see production-report.json
-            </a>
+            <button onClick={deliver} disabled={busy} className="mt-2 text-sm underline">Download ZIP</button>
           </div>
         )}
       </div>

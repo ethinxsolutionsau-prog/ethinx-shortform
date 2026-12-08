@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Payments from "@/components/Payments";
 
 type Job = any;
 
@@ -18,7 +19,7 @@ export default function JobPipelineClient({ job }: { job: Job }) {
     else location.reload();
   }
 
-  const canDeliver = job.state === "APPROVED" && job.releaseEligible;
+  const canDeliver = ["APPROVED", "DELIVERED"].includes(job.state) && job.releaseEligible;
   const blockReason =
     job.state === "ESCALATED"
       ? "Escalated — repair limit hit. Needs human fix."
@@ -184,6 +185,8 @@ export default function JobPipelineClient({ job }: { job: Job }) {
         </div>
       )}
 
+      <Payments jobId={job.id} pack={job.pack} />
+
       <div className="bg-zinc-900 rounded-2xl p-4">
         <div className="text-xs font-semibold text-white">Log</div>
         <div className="mt-2 font-mono text-xs text-green-300 bg-black rounded-xl p-3 max-h-40 overflow-auto">
@@ -195,9 +198,12 @@ export default function JobPipelineClient({ job }: { job: Job }) {
             View JSON
           </a>
           {canDeliver && (
-            <a href={`/api/delivery/${job.id}`} className="text-xs bg-green-600 text-white px-3 py-1.5 rounded-lg font-medium">
-              Download zip
-            </a>
+            <button onClick={async () => {
+              const response = await fetch(`/api/jobs/${job.id}/deliver`, { method: "POST" });
+              const result = await response.json();
+              if (response.ok) window.location.href = result.downloadUrl;
+              else setLog((entries) => [...entries, result.error || "Download unavailable"]);
+            }} className="text-xs bg-green-600 text-white px-3 py-1.5 rounded-lg font-medium">Download ZIP</button>
           )}
         </div>
       </div>

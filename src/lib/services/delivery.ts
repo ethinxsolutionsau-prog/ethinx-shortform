@@ -123,8 +123,8 @@ export async function createDelivery(jobId: string): Promise<{ zipPath: string; 
 
 export async function getDeliveryPath(jobId: string) {
   const job = await prisma.job.findUnique({ where: { id: jobId } });
-  if (!job) throw new Error("Job not found");
-  const business = (job.brief as any)?.business?.name || "package";
+  if (!job?.releaseEligible || job.state !== "DELIVERED") return null;
+  const business = (job.brief as any)?.business?.name || job.businessUrl.replace(/^https?:\/\//, "").replace(/[^a-z0-9]/gi, "_");
   const safeName = business.replace(/[^a-z0-9]/gi, "_").toLowerCase();
   const zipPath = path.join(DELIVERY_ROOT, `${safeName}-${jobId}.zip`);
   return { zipPath, exists: fs.existsSync(zipPath) };
