@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const sqlitePath = "/home/n8n/n8n_data/database.sqlite";
