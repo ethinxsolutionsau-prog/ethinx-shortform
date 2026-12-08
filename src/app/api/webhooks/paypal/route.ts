@@ -7,24 +7,27 @@ export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
     const params = new URLSearchParams(rawBody);
-    // Verify IPN with PayPal
     const verifyBody = "cmd=_notify-validate&" + rawBody;
-    let verified = false;
+    let verification: string;
     try {
-      const verifyRes = await fetch("https://ipnpb.paypal.com/cgi-bin/webscr", {
+      const response = await fetch("https://ipnpb.paypal.com/cgi-bin/webscr", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: verifyBody,
+        signal: AbortSignal.timeout(10000),
       });
-      const text = await verifyRes.text();
-      verified = text.includes("VERIFIED");
-      // For testing, if PayPal sandbox or no network, allow custom to pass if txn_id present?
-      if (!verified && params.get("test_ipn") === "1") verified = true;
-    } catch (e) {
-      console.error("IPN verify failed", e);
-      // In case of network failure, still process if we have txn_id for manual testing
-      if (params.get("txn_id")) verified = true;
+      if (!response.ok) return NextResponse.json({ error: "PayPal verification unavailable" }, { status: 503 });
+      verification = (await response.text()).trim();
+    } catch {
+      return NextResponse.json({ error: "PayPal verification unavailable" }, { status: 503 });
     }
+    if (verification !== "VERIFIED") {
+      return NextResponse.json({ error: "PayPal did not verify the notification" }, { status: 400 });
+    }
+    if (params.get("test_ipn") === "1" || params.get("payment_status") !== "Completed") {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+    const verified = true;
 
     const custom = params.get("custom") || params.get("item_number") || "";
     const txn_id = params.get("txn_id") || "";
@@ -32,6 +35,10 @@ export async function POST(req: NextRequest) {
     const payment_status = params.get("payment_status") || "";
     const payer_email = params.get("payer_email") || "";
     const slug = custom;
+    if (!slug || !txn_id) {
+      return NextResponse.json({ error: "Payment reference missing" }, { status: 400 });
+    }
+
 
     // Find funnel by slug in sales_page_url
     let business_name = slug;
@@ -113,9 +120,9 @@ export async function POST(req: NextRequest) {
 
     // Gotify alert
     try {
-      const gotifyToken = process.env.ETHINX_GOTIFY_APP_TOKEN || process.env.GOTIFY_TOKEN || "gtfya.6j42kmWssIpljRJS_MDBJ3SIFSf1IeP3AlB6f3SqIU8";
+      const gotifyToken = process.env.ETHINX_GOTIFY_APP_TOKEN || process.env.GOTIFY_TOKEN;
       const gotifyUrl = process.env.GOTIFY_URL || "http://127.0.0.1:8091/message";
-      await fetch(`${gotifyUrl}?token=${gotifyToken}`, {
+      if (gotifyToken) await fetch(`${gotifyUrl}?token=${gotifyToken}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: "PayPal IPN - Video Closer", message: `Payment ${verified?"VERIFIED":"UNVERIFIED"} for ${business_name} slug=${slug} mc_gross=${mc_gross} txn_id=${txn_id} status=${payment_status}`, priority: 8 }),
