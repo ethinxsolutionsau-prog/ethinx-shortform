@@ -5,26 +5,26 @@ import { logAudit } from "./audit";
 
 // Mock fallback - deterministic generation based on brief (used if DeepSeek fails)
 function generateVoiceoverFallback(angle: string, brief: CampaignBrief): string {
-  const service = brief.core_service;
-  const location = brief.audience.target_location;
-  const offer = brief.offer;
-  const cta = brief.cta;
+  const service = brief.core_service.split(/\s+/).slice(0, 5).join(" ");
+  const location = brief.audience.target_location.split(/\s+/).slice(0, 4).join(" ");
+  const cta = brief.cta.split(/\s+/).slice(0, 6).join(" ");
   const base: Record<string, string> = {
-    problem: `Is your ${service.toLowerCase()} looking tired? Dirt and grime ruining your home's appeal in ${location}. We restore it fast. ${offer} today. ${cta}.`,
-    proof: `Homeowners in ${location} trust us for ${service.toLowerCase()}. Real results, verified reviews. ${offer}. See the transformation. ${cta} now.`,
-    offer: `Limited time ${offer} for ${service.toLowerCase()} in ${location}. Professional clean, stunning finish. Book today. ${cta}.`,
-    direct: `Need ${service.toLowerCase()} in ${location}? Call now for ${offer}. Fast, reliable, local experts. ${cta} today.`,
+    problem: `Looking for ${service} in ${location}? Take a look at what we do and ask us how we can help. ${cta}.`,
+    proof: `Here is a closer look at our ${service}. Watch how we work and get in touch to discuss what you need. ${cta}.`,
+    offer: `Explore our ${service} in ${location}. Ask us what is available and see what suits your needs. ${cta}.`,
+    direct: `Need ${service} in ${location}? Tell us what you are looking for and we can talk through your options. ${cta}.`,
   };
   return base[angle] || base.problem;
 }
 
 function generateScenesFallback(angle: string, brief: CampaignBrief): any[] {
   const service = brief.core_service;
+  const offer = brief.offer.trim().toUpperCase();
   const captionsByAngle: Record<string, string[]> = {
-    problem: [`${service.toUpperCase()} LOOKING TIRED?`, `DIRT & GRIME BUILD-UP`, `WE MAKE IT NEW AGAIN`, brief.cta.toUpperCase()],
-    proof: [`TRUSTED IN ${brief.audience.target_location.toUpperCase()}`, `REAL CUSTOMER RESULTS`, `SEE THE DIFFERENCE`, brief.cta.toUpperCase()],
-    offer: [`${brief.offer.toUpperCase()}`, `PROFESSIONAL ${service.toUpperCase()}`, `LIMITED TIME ONLY`, brief.cta.toUpperCase()],
-    direct: [`NEED ${service.toUpperCase()}?`, `LOCAL EXPERTS NEAR YOU`, `${brief.offer.toUpperCase()} TODAY`, brief.cta.toUpperCase()],
+    problem: [`NEED ${service.toUpperCase()}?`, "TAKE A CLOSER LOOK", "SEE WHAT WE DO", brief.cta.toUpperCase()],
+    proof: ["TAKE A CLOSER LOOK", "SEE OUR WORK", "TALK TO US ABOUT YOUR NEEDS", brief.cta.toUpperCase()],
+    offer: [offer || "EXPLORE OUR SERVICES", service.toUpperCase(), "ASK WHAT IS AVAILABLE", brief.cta.toUpperCase()],
+    direct: [`NEED ${service.toUpperCase()}?`, "TELL US WHAT YOU NEED", "DISCUSS YOUR OPTIONS", brief.cta.toUpperCase()],
   };
   const captions = captionsByAngle[angle] || captionsByAngle.problem;
   const intents = [
@@ -195,6 +195,8 @@ export async function generateScripts(jobId: string): Promise<ScriptAngle[]> {
   if (!outputs) {
     outputs = angles.map((angle) => mockGenerate(angle, brief));
   }
+
+  if (job.pack === "single") outputs = outputs.filter((item) => item.angle === "direct");
 
   // Clear old scripts
   await prisma.script.deleteMany({ where: { jobId } });

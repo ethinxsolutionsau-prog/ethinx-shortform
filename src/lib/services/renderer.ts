@@ -3,8 +3,9 @@ import { getTemplate } from "../templates";
 import { logAudit } from "./audit";
 import path from "path";
 import fs from "fs";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import crypto from "crypto";
+import os from "node:os";
 import { cutPhoneFootage } from "./phoneFootage";
 
 const RENDER_ROOT = path.join(process.cwd(), "renders");
@@ -113,25 +114,28 @@ async function synthesizeVoice(voiceover: string, outPath: string): Promise<stri
     }
   }
 
-  // Final fallback: generate synthetic voice-like audio via FFmpeg (not silent)
-  // Use sine + anoisesrc to create 15s audio with speech-like cadence, not silent
-  console.warn(`Both ElevenLabs and OpenAI TTS failed, generating synthetic tone for "${voiceover.slice(0, 30)}"`);
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "shortform-voice-"));
   try {
-    // Create a 15s audio with sine 220Hz modulated, plus a bit of noise, to ensure not silent and file size appropriate
-    // Use lavfi sine and aevalsrc
-    execSync(`ffmpeg -y -f lavfi -i "sine=frequency=220:duration=15:sample_rate=48000" -f lavfi -i "anoisesrc=d=15:c=white:r=48000:a=0.02" -filter_complex "[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0,volume=0.3,atempo=1.0[a]" -map "[a]" -c:a libmp3lame -b:a 128k -t 15 "${outPath}" -loglevel error`, { timeout: 15000 });
-    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) {
-      return outPath;
-    }
-  } catch (e: any) {
-    console.warn(`Synthetic tone failed: ${e.message}`);
-  }
-  // Last resort: generate via ffmpeg anullsrc but add low volume noise so not silent detection fails
-  try {
-    execSync(`ffmpeg -y -f lavfi -i "sine=frequency=340:d=15" -c:a aac -b:a 64k "${outPath}" -loglevel error`, { timeout: 10000 });
+    fs.writeFileSync(path.join(temporary, "script.txt"), voiceover);
+    execFileSync("ffmpeg", [
+      "-v", "error", "-y", "-f", "lavfi", "-i", "flite=textfile=script.txt:voice=slt",
+      "narration.wav",
+    ], { cwd: temporary, timeout: 15000 });
+    const source = path.join(temporary, "narration.wav");
+    const duration = await probeDuration(source);
+    if (!(duration > 0)) throw new Error("Could not read offline narration duration");
+    const tempo = Math.max(1, duration / 14.5);
+    execFileSync("ffmpeg", [
+      "-v", "error", "-y", "-i", source, "-af", `atempo=${tempo}`,
+      "-c:a", "libmp3lame", "-b:a", "128k", outPath,
+    ], { timeout: 15000 });
     return outPath;
-  } catch {}
-  throw new Error(`Failed to synthesize voice for ${voiceover.slice(0, 20)} — no silent fallback allowed`);
+  } catch (error) {
+    console.error("Offline narration failed:", error instanceof Error ? error.message : String(error));
+    throw new Error("Narration failed. Configure a voice provider or install FFmpeg with the flite filter.");
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 function selectAssetForScene(assets: any[], visualIntent: string): any | null {
@@ -186,7 +190,9 @@ function ensureBaseVideo(): string {
 export async function renderAll(jobId: string): Promise<{ angle: string; filePath: string }[]> {
   const job = await prisma.job.findUnique({ where: { id: jobId }, include: { scripts: true, assets: true } });
   if (!job) throw new Error("Job not found");
-  if (job.scripts.length !== 4) throw new Error("Expected 4 scripts before rendering");
+  const scripts = job.pack === "single" ? job.scripts.filter((script) => script.angle === "DIRECT") : job.scripts;
+  const expected = job.pack === "single" ? 1 : 4;
+  if (scripts.length !== expected) throw new Error(`Expected ${expected} scripts before rendering`);
 
   await prisma.job.update({ where: { id: jobId }, data: { state: "RENDERING" } });
 
@@ -203,7 +209,7 @@ export async function renderAll(jobId: string): Promise<{ angle: string; filePat
 
   await prisma.video.deleteMany({ where: { jobId } });
 
-  for (const script of job.scripts) {
+  for (const script of scripts) {
     const scenes = script.scenes as any[];
     const angleMap: Record<string, string> = { PROBLEM: "01-problem", PROOF: "02-proof", OFFER: "03-offer", DIRECT: "04-direct" };
     const fileName = `${angleMap[script.angle] || script.angle.toLowerCase()}.mp4`;
