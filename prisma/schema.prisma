@@ -37,6 +37,7 @@ model Job {
   updatedAt                 DateTime @updatedAt
 
   // Intake fields
+  businessName              String?
   businessUrl               String
   campaignGoal              String   @default("quote_requests")
   targetLocation            String
@@ -69,6 +70,7 @@ model Job {
   briefApprovedAt           DateTime?
 
   // Relations
+  customerContact           CustomerContact?
   assets                    Asset[]
   scripts                   Script[]
   videos                    Video[]
@@ -79,6 +81,12 @@ model Job {
   approvedAt                DateTime?
   approvedBy                String?
   humanDecision             String?
+}
+
+model CustomerContact {
+  jobId String @id
+  job   Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  email String
 }
 
 model Asset {

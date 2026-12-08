@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 export const IntakeSchema = z.object({
+  business_name: z.string().trim().min(2).max(120).optional(),
+  customer_email: z.string().trim().email().max(254).optional(),
   business_url: z.string().url().optional(),
   campaign_goal: z.enum(["quote_requests", "bookings", "calls", "leads"]).default("quote_requests"),
   target_location: z.string().min(2),
   target_customer: z.string().min(2),
   primary_service: z.string().min(2),
-  offer: z.string().min(2),
+  offer: z.string().trim().max(500).optional(),
   output_formats: z.array(z.enum(["9:16", "1:1", "16:9"])).default(["9:16"]),
   asset_permission_confirmed: z.boolean().default(false),
   instagram_url: z.string().url().optional(),

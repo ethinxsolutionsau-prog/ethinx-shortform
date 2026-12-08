@@ -15,7 +15,7 @@ export async function runCollector(jobId: string): Promise<BrandData> {
   const provenance: Provenance[] = [
     { claim: `Service: ${job.primaryService}`, source_url: "customer-intake", captured_at: now, verified: true },
     { claim: `Serves ${job.targetLocation}`, source_url: "customer-intake", captured_at: now, verified: true },
-    { claim: `Offer: ${job.offer}`, source_url: "customer-intake", captured_at: now, verified: true },
+    ...(job.offer ? [{ claim: `Offer: ${job.offer}`, source_url: "customer-intake", captured_at: now, verified: true }] : []),
   ];
 
   // Only add phone if provided in intake (CRITICAL RULE: never invent contact)
@@ -31,9 +31,9 @@ export async function runCollector(jobId: string): Promise<BrandData> {
     beforeAfterMedia: [],
     testimonials: [],
     locationsServed: [job.targetLocation],
-    cta: "Get your free quote",
+    cta: { quote_requests: "Request a quote", bookings: "Book now", calls: "Call us", leads: "Contact us" }[job.campaignGoal] ?? "Contact us",
     contact: { phone: job.phone || undefined, website: job.businessUrl },
-    offers: [job.offer],
+    offers: job.offer ? [job.offer] : [],
     differentiators: [`Trusted ${job.primaryService} specialists`, `Serving ${job.targetLocation}`],
     provenance,
     capturedAt: now,

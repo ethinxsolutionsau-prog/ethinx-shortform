@@ -10,19 +10,24 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid intake", details: parsed.error.issues }, { status: 400 });
     }
-    const data = parsed.data;
+    const { customer_email: customerEmail, ...data } = parsed.data;
+    if (body.source === "phone" && (!data.business_name || !customerEmail || !data.asset_permission_confirmed)) {
+      return NextResponse.json({ error: "Business name, delivery email and footage permission are required." }, { status: 400 });
+    }
 
     const pack = (body.pack === "single" ? "single" : "four") as "single" | "four";
     const price = pack === "single" ? 199 : 550;
 
     const job = await prisma.job.create({
       data: {
+        businessName: data.business_name,
         businessUrl: data.business_url ?? "",
         campaignGoal: data.campaign_goal,
         targetLocation: data.target_location,
         targetCustomer: data.target_customer,
         primaryService: data.primary_service,
-        offer: data.offer,
+        offer: data.offer ?? "",
+        customerContact: customerEmail ? { create: { email: customerEmail } } : undefined,
         pack,
         price,
         outputFormats: data.output_formats,

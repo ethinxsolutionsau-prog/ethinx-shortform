@@ -52,6 +52,9 @@ export default function NewCampaign() {
     const params = new URLSearchParams(window.location.search);
     const pack = params.get("pack") === "single" ? "single" : "four";
     const payload: any = {
+      source: usingDemo ? "demo" : "phone",
+      business_name: fd.get("business_name"),
+      customer_email: fd.get("customer_email"),
       business_url: fd.get("business_url"),
       campaign_goal: fd.get("campaign_goal") || "quote_requests",
       target_location: fd.get("target_location"),
@@ -115,10 +118,14 @@ export default function NewCampaign() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium">Business name</label>
-              <input name="business_name" placeholder="Adelaide Driveway Cleaning" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
+              <input name="business_name" required={!usingDemo} maxLength={120} placeholder="Adelaide Driveway Cleaning" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
             </div>
             <div>
-              <label className="text-sm font-medium">Phone</label>
+              <label className="text-sm font-medium">Delivery email</label>
+              <input name="customer_email" type="email" required={!usingDemo} maxLength={254} autoComplete="email" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Phone (optional)</label>
               <input name="phone" placeholder="08 8123 4567" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
             </div>
           </div>
@@ -126,22 +133,22 @@ export default function NewCampaign() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium">Target location *</label>
-              <input name="target_location" required defaultValue="Adelaide" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
+              <input name="target_location" required placeholder="e.g. Adelaide or online" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
             </div>
             <div>
               <label className="text-sm font-medium">Who is it for? *</label>
-              <input name="target_customer" required defaultValue="homeowners" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
+              <input name="target_customer" required placeholder="e.g. homeowners" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium">Main service *</label>
-              <input name="primary_service" required defaultValue="driveway cleaning" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
+              <input name="primary_service" required placeholder="e.g. driveway cleaning" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
             </div>
             <div>
-              <label className="text-sm font-medium">Offer *</label>
-              <input name="offer" required defaultValue="free quote" className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
+              <label className="text-sm font-medium">Offer (optional)</label>
+              <input name="offer" maxLength={500} className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2.5 text-sm" />
             </div>
           </div>
 
